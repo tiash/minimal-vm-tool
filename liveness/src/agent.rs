@@ -58,6 +58,7 @@ async fn report(
     memory: crate::metrics::memory()?,
     swap: crate::metrics::swap()?,
     disks: crate::metrics::disks()?,
+    now_ms: Some(crate::metrics::now_ms()),
   };
   tx.send(&status)
     .await
@@ -95,6 +96,15 @@ mod tests {
       first.disks.iter().any(|d| d.mount_point == "/"),
       "the root filesystem must be reported"
     );
+    // The report carries the guest's clock: the loop runs on this host, so
+    // the reading must match the host's within the report's latency.
+    let now = first.now_ms.expect("the report carries the guest clock");
+    let after = std::time::SystemTime::now()
+      .duration_since(std::time::UNIX_EPOCH)
+      .expect("the test host's clock is past the epoch")
+      .as_millis() as u64;
+    assert!(now <= after, "{now} vs {after}");
+    assert!(after - now < 5000, "{now} vs {after}");
 
     // Dropping the server end of the duplex closes the stream: the next
     // send must fail and the loop must return.

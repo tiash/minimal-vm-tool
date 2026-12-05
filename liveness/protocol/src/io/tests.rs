@@ -16,6 +16,7 @@ fn sample_status() -> Status {
       label: Some("scratch".to_string()),
       usage: Usage { used: 2, total: 8 },
     }],
+    now_ms: Some(1_700_000_000_000),
   }
 }
 

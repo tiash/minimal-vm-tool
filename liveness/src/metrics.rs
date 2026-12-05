@@ -120,6 +120,18 @@ pub fn swap() -> Result<Usage> {
   })
 }
 
+/// The guest's wall clock, in milliseconds since the Unix epoch, as the
+/// guest sees it — the reading the host drift-checks its own clock
+/// against. A clock before the epoch saturates to 0: that is a broken
+/// clock the host must correct, not a missing measurement, so it must not
+/// read as "nothing to report".
+pub fn now_ms() -> u64 {
+  std::time::SystemTime::now()
+    .duration_since(std::time::UNIX_EPOCH)
+    .map(|since| since.as_millis() as u64)
+    .unwrap_or(0)
+}
+
 fn read_meminfo() -> Result<String> {
   std::fs::read_to_string("/proc/meminfo").context("reading /proc/meminfo")
 }
@@ -301,6 +313,18 @@ pub fn systemd_state() -> SystemdState {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn now_ms_reads_the_system_clock() {
+    let sampled = now_ms();
+    let after = std::time::SystemTime::now()
+      .duration_since(std::time::UNIX_EPOCH)
+      .expect("the test host's clock is past the epoch")
+      .as_millis() as u64;
+    // Never ahead of the later reading, and within a second of it.
+    assert!(sampled <= after, "{sampled} vs {after}");
+    assert!(after - sampled < 1000, "{sampled} vs {after}");
+  }
 
   #[test]
   fn proc_stat_parses_aggregate_cpu_line() {

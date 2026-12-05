@@ -1,0 +1,16 @@
+# cargo-nextest configuration.
+#
+# The repo's CI (the feature system's CI command) runs `cargo nextest run
+# --workspace --profile ci`; this file is that profile. The suite is fast
+# and VM-free — the agent tests build and run the real exec-agent binary,
+# the liveness tests drive the reporting loop over a socketpair — so the
+# profile carries only the retry budget the other repos' CI shares.
+
+[profile.ci]
+# Every trial that fails is retried before its failure is final — the
+# same blanket absorb as the MollyCode workspace's CI profile.
+retries = 3
+# A trial still broken after its retries aborts the pass instead of
+# scheduling the rest: a pass whose verdict is already red stops paying
+# the remaining trials' cost.
+fail-fast = true

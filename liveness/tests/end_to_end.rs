@@ -49,6 +49,15 @@ async fn reports_status_until_killed() {
     first.disks.iter().any(|d| d.mount_point == "/"),
     "the root filesystem must be reported"
   );
+  // The real agent reports its clock: within the report's latency of the
+  // host's (the agent runs on this host).
+  let now = first.now_ms.expect("the report carries the guest clock");
+  let after = std::time::SystemTime::now()
+    .duration_since(std::time::UNIX_EPOCH)
+    .expect("the test host's clock is past the epoch")
+    .as_millis() as u64;
+  assert!(now <= after, "{now} vs {after}");
+  assert!(after - now < 5000, "{now} vs {after}");
 
   child.kill().await.expect("killing the agent");
   let _ = child.wait().await;

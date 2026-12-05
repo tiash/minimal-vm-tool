@@ -4,8 +4,9 @@
 
 The Minimal VM Liveness Protocol is a one-way status protocol implemented
 over virtio-vsock. The agent inside the VM connects out to the host and
-streams guest resource status (systemd state, CPU, memory, disk) so the host
-can monitor liveness and gate on boot completion.
+streams guest resource status (systemd state, CPU, memory, disk, wall
+clock) so the host can monitor liveness, gate on boot completion, and keep
+the guest's clock in line with its own.
 
 ## Protocol Port
 
@@ -47,7 +48,8 @@ The only message is `status` (AGENT → HOST):
     "systemd": "running",
     "cpu_percent": 12.5,
     "memory": { "used": 123456789, "total": 8589934592 },
-    "disk": { "used": 23456789, "total": 987654321 }
+    "disk": { "used": 23456789, "total": 987654321 },
+    "now_ms": 1700000000000
   }
 }
 ```
@@ -63,6 +65,12 @@ The only message is `status` (AGENT → HOST):
 - `memory`: guest RAM usage in bytes. `used` is `MemTotal − MemAvailable`
   (what a new allocation would have to reclaim), `total` is `MemTotal`.
 - `disk`: root filesystem usage in bytes, from `statvfs("/")`.
+- `now_ms`: the guest's wall clock when the report was sampled, in
+  milliseconds since the Unix epoch. A guest clock is not anchored to the
+  host's, so the host compares this reading against its own clock and
+  corrects the guest (a `date -s` exec) when they diverge. Optional: a
+  guest built from an older revision omits it, and the host skips the
+  drift check for such reports.
 
 The HOST does not reply to status messages; the connection carries no
 HOST → AGENT traffic.

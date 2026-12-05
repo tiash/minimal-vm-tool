@@ -108,6 +108,15 @@ pub struct Status {
   /// to empty for the same reason as [`Status::swap`].
   #[serde(default)]
   pub disks: Vec<FileSystemUsage>,
+  /// The guest's wall clock when the report was sampled: milliseconds
+  /// since the Unix epoch, as the guest sees it. The host uses it to
+  /// detect clock drift (a guest clock is not anchored to the host's).
+  /// Defaults to `None`: a guest built from an older revision omits the
+  /// field, and the host must still accept its reports — it simply has no
+  /// clock reading to check. A guest whose clock reads before the epoch
+  /// reports 0, which the host reads as the (large) drift it is.
+  #[serde(default)]
+  pub now_ms: Option<u64>,
 }
 
 /// One guest filesystem's usage, keyed by its mount point.
@@ -182,10 +191,11 @@ mod tests {
         label: None,
         usage: Usage { used: 3, total: 4 },
       }],
+      now_ms: Some(1_700_000_000_000),
     };
     let line = serde_json::to_string(&Message::Status(status.clone())).expect("serialize");
     expect_test::expect![[r#"
-    {"status":{"systemd":"starting","cpu_percent":12.5,"memory":{"used":1,"total":2},"swap":{"used":0,"total":0},"disks":[{"mount_point":"/","label":null,"usage":{"used":3,"total":4}}]}}"#]]
+    {"status":{"systemd":"starting","cpu_percent":12.5,"memory":{"used":1,"total":2},"swap":{"used":0,"total":0},"disks":[{"mount_point":"/","label":null,"usage":{"used":3,"total":4}}],"now_ms":1700000000000}}"#]]
     .assert_eq(&line);
     let parsed = serde_json::from_str::<Message>(&line).expect("deserialize");
     assert_eq!(parsed, Message::Status(status));
@@ -199,6 +209,8 @@ mod tests {
     assert_eq!(status.systemd, SystemdState::Running);
     assert_eq!(status.swap, Usage::default());
     assert!(status.disks.is_empty());
+    // No clock reading either: the host has nothing to drift-check.
+    assert_eq!(status.now_ms, None);
   }
 
   #[test]
@@ -209,6 +221,7 @@ mod tests {
       memory: Usage { used: 0, total: 0 },
       swap: Usage { used: 0, total: 0 },
       disks: Vec::new(),
+      now_ms: Some(0),
     };
     let line = serde_json::to_string(&Message::Status(status.clone())).expect("serialize");
     let parsed = serde_json::from_str::<Message>(&line).expect("deserialize");
